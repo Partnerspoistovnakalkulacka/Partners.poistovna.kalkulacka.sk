@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kalkulačka poistnej sumy (demo)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body, input, select, button, table, th, td, label, p, h1, h2, h3, h4, h5, h6 {
+      font-family: Arial, sans-serif !important;
+    }
+    #calcBtn {
+      background-color: rgb(171, 5, 52) !important;
+    }
+    #calcBtn:hover {
+      background-color: rgb(140, 4, 42) !important;
+    }
+    #csvBtn {
+      background-color: rgb(77, 77, 77) !important;
+    }
+    #csvBtn:hover {
+      background-color: rgb(50, 50, 50) !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-gray-50 text-gray-900">
+  <header class="max-w-4xl mx-auto px-4 pt-10 flex flex-col items-center">
+    <img src="logo.png" alt="PARTNERS Poisťovňa" class="h-16 mb-4" />
+    <h1 class="text-2xl md:text-3xl font-semibold tracking-tight">Kalkulačka poistnej sumy</h1>
+    <p class="mt-2 text-sm text-gray-600 text-center">Jednoduchý príklad stránky, ktorá prepočítava klesajúcu poistnú sumu podľa zadaných parametrov – bez servera, iba HTML + JavaScript.</p>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 py-6">
+    <!-- Card -->
+    <div class="bg-white rounded-2xl shadow p-4 md:p-6">
+      <form id="calc-form" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium mb-1" for="initialSum">Poistná suma (EUR)</label>
+          <input id="initialSum" type="number" min="0" step="100" value="50000" class="w-full rounded-xl border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1" for="termYears">Poistná doba (roky)</label>
+          <input id="termYears" type="number" min="1" max="50" step="1" value="25" class="w-full rounded-xl border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
+        </div>
+        <div class="md:col-span-2 flex items-center gap-3">
+          <label class="text-sm font-medium" for="rounding">Zaokrúhlenie na</label>
+          <select id="rounding" class="rounded-xl border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="1">1 €</option>
+            <option value="10" selected>10 €</option>
+            <option value="100">100 €</option>
+            <option value="1000">1 000 €</option>
+          </select>
+          <button type="button" id="calcBtn" class="ml-auto inline-flex items-center justify-center rounded-xl px-4 py-2 text-white font-medium focus:outline-none focus:ring-2">Prepočítať</button>
+          <button type="button" id="csvBtn" class="inline-flex items-center justify-center rounded-xl px-4 py-2 text-white font-medium focus:outline-none focus:ring-2">Export CSV</button>
+        </div>
+      </form>
+
+      <p id="disclaimer" class="mt-3 text-xs text-gray-600"></p>
+
+      <!-- Results table -->
+      <div class="mt-6 overflow-x-auto">
+        <table class="min-w-full text-sm" id="resultTable">
+          <thead>
+            <tr class="bg-gray-100 text-gray-700">
+              <th class="text-left font-semibold px-3 py-2 rounded-l-lg">Rok</th>
+              <th class="text-left font-semibold px-3 py-2 rounded-r-lg">Poistná suma (EUR)</th>
+            </tr>
+          </thead>
+          <tbody id="resultBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <section class="mt-6 text-xs text-gray-500">
+      <p>
+        <strong>Poznámka:</strong> Toto je ukážkový výpočet pre klesajúcu poistnú sumu. Reálna logika môže byť iná (napr. intervaly po mesiacoch,
+        kombinácie rizík, sadzby podľa veku/BMI/povolania atď.). Cieľom je demonštrovať, že takáto stránka môže fungovať bez backendu.
+      </p>
+    </section>
+  </main>
+
+  <script>
+    function roundTo(value, step) {
+      if (!step || step === 1) return Math.round(value);
+      return Math.round(value / step) * step;
+    }
+
+    function generateSchedule(initialSum, termYears, startYear, mode, roundingStep) {
+      const rows = [];
+      const years = Math.max(1, Math.floor(termYears));
+      const s0 = Math.max(0, Number(initialSum));
+
+      if (s0 === 0) return rows;
+
+      // len lineárny pokles podľa Excel logiky
+      const delta = s0 / years;
+      for (let i = 0; i < years; i++) {
+        const year = startYear + i;
+        const remaining = Math.max(0, s0 - delta * i);
+        rows.push({ year, sum: roundTo(remaining, roundingStep) });
+      }
+
+      return rows;
+    }
+
+    function renderTable(rows) {
+      const body = document.getElementById('resultBody');
+      body.innerHTML = '';
+      for (const r of rows) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="px-3 py-2">${r.year}</td>
+          <td class="px-3 py-2">${r.sum.toLocaleString('sk-SK')}</td>
+        `;
+        body.appendChild(tr);
+      }
+    }
+
+    function updateDisclaimer(years) {
+      const d = document.getElementById('disclaimer');
+      d.textContent = `Výpočet zobrazuje presne ${years} rokov podľa zadanej poistnej doby. Mimo tohto rozsahu sa nič nepočíta.`;
+    }
+
+    function toCSV(rows) {
+      const header = ['Rok', 'Poistna_suma_EUR'];
+      const lines = [header.join(',')];
+      for (const r of rows) lines.push([r.year, r.sum].join(','));
+      return lines.join('\n');
+    }
+
+    function download(filename, text) {
+      const a = document.createElement('a');
+      a.setAttribute('href', 'data:text/csv;charset=utf-8,' + encodeURIComponent(text));
+      a.setAttribute('download', filename);
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function recalc() {
+      const initialSum = Number(document.getElementById('initialSum').value || 0);
+      const termYears = Number(document.getElementById('termYears').value || 0);
+      const startYear = 1; // fixný začiatok
+      const rounding = Number(document.getElementById('rounding').value);
+
+      const rows = generateSchedule(initialSum, termYears, startYear, 'linear', rounding);
+      renderTable(rows);
+      updateDisclaimer(Math.max(1, Math.floor(termYears)));
+      return rows;
+    }
+
+    document.getElementById('calcBtn').addEventListener('click', recalc);
+    document.getElementById('csvBtn').addEventListener('click', () => {
+      const rows = recalc();
+      if (!rows.length) return;
+      download('kalkulacka_poistnej_sumy.csv', toCSV(rows));
+    });
+
+    // auto-run on load
+    recalc();
+  </script>
+</body>
+</html>
